@@ -31,16 +31,26 @@ copy your-paper.pdf inputs\papers\project_a.pdf
 mkdir inputs\data\project_a
 copy dataset.csv inputs\data\project_a\
 
-# run
+# run (auto-creates runs/project_a)
 econ-replication ^
   --pdf inputs/papers/project_a.pdf ^
   --data inputs/data/project_a ^
   --project project_a ^
   --table "Table IV" ^
   --provider openai ^
+  --model gpt-4o-mini
+
+# optional: override the working directory instead of using --project
+econ-replication ^
+  --pdf inputs/papers/project_a.pdf ^
+  --data inputs/data/project_a ^
+  --table "Table IV" ^
+  --provider openai ^
   --model gpt-4o-mini ^
-  --workdir runs/custom_override   # optional, skips --project
+  --workdir runs/custom_override
 ```
+
+Use either the `--project` form (which automatically chooses `runs/<project>`) or the explicit `--workdir` form—there is no need to pass both at once.
 
 During the run the CLI will convert the PDF to text, iteratively call the action space (data loaders, code execution, file writers, validators), and write `replication_results.csv` under the chosen working directory. The final console output is a JSON blob that summarizes `status`, `result_valid`, `history`, and the saved result path.
 
