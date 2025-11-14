@@ -8,7 +8,7 @@ This repo repurposes mini-SWE-agent into a ready-to-run agent for empirical econ
 inputs/
   papers/            # store every paper PDF here
   data/<project>/    # project-specific folders containing csv/xlsx/dta/...
-runs/                # per-task working dirs (paper_text.txt, scratch files, outputs)
+runs/                # project-specific working dirs (auto-created via --project)
 config/              # optional llm_config.yaml (see config/llm_config.example.yaml)
 src/minisweagent/    # agent, environment, tools, CLI entry points
 ```
@@ -35,10 +35,11 @@ copy dataset.csv inputs\data\project_a\
 econ-replication ^
   --pdf inputs/papers/project_a.pdf ^
   --data inputs/data/project_a ^
+  --project project_a ^
   --table "Table IV" ^
   --provider openai ^
   --model gpt-4o-mini ^
-  --workdir runs/table_iv
+  --workdir runs/custom_override   # optional, skips --project
 ```
 
 During the run the CLI will convert the PDF to text, iteratively call the action space (data loaders, code execution, file writers, validators), and write `replication_results.csv` under the chosen working directory. The final console output is a JSON blob that summarizes `status`, `result_valid`, `history`, and the saved result path.
@@ -52,8 +53,9 @@ You can invoke the same entry point via `python -m minisweagent.run.replication 
 | `--pdf` (required) | Path to the paper PDF. |
 | `--data` | File **or directory** paths. Directories are scanned recursively for supported data files. |
 | `--data-dir` | Additional directories containing datasets (same behavior as `--data` when pointed at folders). |
+| `--project` | Logical project name; if `--workdir` is omitted, results are written under `runs/<project>`. |
 | `--table` (required) | Target table identifier, e.g., `"Table 3 Panel A"`. |
-| `--workdir` | Working directory for scratch files (default `runs/latest`). |
+| `--workdir` | Manual override for the working directory (otherwise derived from `--project`, default `runs/latest`). |
 | `--result-path` | Optional explicit path for the standardized result file. |
 | `--provider` | LLM provider (`openai`, `claude`, `deepseek`, `shubiaobiao`). |
 | `--model` | Model name for the provider. |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 from minisweagent.mini_agent import EconReplicationAgent, LLMClient, ReplicationTaskConfig
@@ -29,9 +30,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--table", required=True, help="Target table identifier, e.g. 'Table 4 Panel A'.")
     parser.add_argument(
+        "--project",
+        default="",
+        help="Logical project name; when set and --workdir is omitted, results go to runs/<project>.",
+    )
+    parser.add_argument(
         "--workdir",
-        default="runs/latest",
-        help="Working directory for intermediate files (default: runs/latest).",
+        default="",
+        help="Manual override for the working directory (otherwise derived from --project).",
     )
     parser.add_argument(
         "--result-path",
@@ -62,8 +68,7 @@ def main(cli_args: list[str] | None = None) -> int:
 
     data_files = _resolve_data_inputs(args.data, args.data_dir, parser)
 
-    working_dir = Path(args.workdir).expanduser().resolve()
-    working_dir.mkdir(parents=True, exist_ok=True)
+    working_dir = _determine_workdir(args.workdir, args.project)
 
     result_path = Path(args.result_path).expanduser().resolve() if args.result_path else working_dir / "replication_results.csv"
 
@@ -122,6 +127,24 @@ def _list_supported_files(directory: Path) -> list[str]:
         if file.is_file() and file.suffix.lower() in SUPPORTED_EXTENSIONS:
             matched.append(str(file.resolve()))
     return matched
+
+
+def _determine_workdir(workdir_arg: str, project: str) -> Path:
+    if workdir_arg:
+        target = Path(workdir_arg)
+    elif project:
+        slug = _slugify_project(project)
+        target = Path("runs") / slug
+    else:
+        target = Path("runs/latest")
+    target = target.expanduser().resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def _slugify_project(project: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", project.strip())
+    return cleaned or "default_project"
 
 
 if __name__ == "__main__":

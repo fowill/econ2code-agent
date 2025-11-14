@@ -129,8 +129,8 @@ class ReplicationTaskConfig:
     """Parameters required to start a replication run."""
 
     pdf_path: str
-    data_files: Sequence[str] = field(default_factory=list)
     target_table: str
+    data_files: Sequence[str] = field(default_factory=list)
     working_dir: str | None = None
     result_path: str | None = None
     task_name: str | None = None
