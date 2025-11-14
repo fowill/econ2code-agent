@@ -80,6 +80,16 @@ Significance, FixedEffects, Observations, R2
 
 The agent keeps running until `validate_result` succeeds, so downstream evaluation always receives a consistent file.
 
+## Tests
+
+Run the smoke tests before submitting a PR:
+
+```bash
+pytest tests/test_replication_cli.py
+```
+
+The test suite exercises the `econ-replication` CLI (with stubbed models) to ensure project-scoped working directories and argument parsing continue to behave.
+
 ## Configuration & extensions
 
 - **LLM credentials** – either fill `config/llm_config.yaml` using the provided example or set env vars (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `SHUBIAOBIAO_API_KEY`). Custom `base_url` values are also supported.
