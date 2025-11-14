@@ -5,6 +5,25 @@ preds.json
 .env
 traj.json
 
+# Econ replication artifacts
+inputs/**
+!inputs/
+!inputs/README.md
+!inputs/.gitkeep
+!inputs/papers/
+inputs/papers/**
+!inputs/papers/README.md
+!inputs/papers/.gitkeep
+!inputs/data/
+inputs/data/**
+!inputs/data/README.md
+!inputs/data/.gitkeep
+config/llm_config.yaml
+runs/**
+!runs/
+!runs/README.md
+!runs/.gitkeep
+
 # Created by https://www.toptal.com/developers/gitignore/api/python
 # Edit at https://www.toptal.com/developers/gitignore?templates=python
 

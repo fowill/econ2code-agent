@@ -8,6 +8,7 @@ from pathlib import Path
 
 from minisweagent.mini_agent import EconReplicationAgent, LLMClient, ReplicationTaskConfig
 from minisweagent.mini_env import EconEnvConfig, EconReplicationEnv
+from minisweagent.tools.data_loader import SUPPORTED_EXTENSIONS
 from minisweagent.utils.log import logger
 
 
@@ -18,7 +19,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--data",
         nargs="*",
         default=[],
-        help="Paths to one or more dataset files (csv/xlsx/dta/sas7bdat/sav/mat).",
+        help="Paths to dataset files or directories (directories are scanned recursively).",
+    )
+    parser.add_argument(
+        "--data-dir",
+        nargs="*",
+        default=[],
+        help="Additional directories containing datasets (recursively).",
     )
     parser.add_argument("--table", required=True, help="Target table identifier, e.g. 'Table 4 Panel A'.")
     parser.add_argument(
@@ -53,10 +60,7 @@ def main(cli_args: list[str] | None = None) -> int:
     if not pdf_path.exists():
         parser.error(f"PDF not found: {pdf_path}")
 
-    data_files = [str(Path(path).expanduser().resolve()) for path in args.data]
-    for data_path in data_files:
-        if not Path(data_path).exists():
-            parser.error(f"Data file not found: {data_path}")
+    data_files = _resolve_data_inputs(args.data, args.data_dir, parser)
 
     working_dir = Path(args.workdir).expanduser().resolve()
     working_dir.mkdir(parents=True, exist_ok=True)
@@ -86,6 +90,38 @@ def main(cli_args: list[str] | None = None) -> int:
     result = agent.run(task)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
+
+
+def _resolve_data_inputs(file_args: list[str], dir_args: list[str], parser: argparse.ArgumentParser) -> list[str]:
+    """Expand file and directory arguments into a flat list of supported data files."""
+    files: list[str] = []
+    for raw in file_args:
+        path = Path(raw).expanduser().resolve()
+        if not path.exists():
+            parser.error(f"Data path not found: {path}")
+        if path.is_dir():
+            files.extend(_list_supported_files(path))
+        else:
+            files.append(str(path))
+
+    for raw in dir_args:
+        path = Path(raw).expanduser().resolve()
+        if not path.exists():
+            parser.error(f"Data directory not found: {path}")
+        if not path.is_dir():
+            parser.error(f"--data-dir expects directories, got: {path}")
+        files.extend(_list_supported_files(path))
+
+    return sorted(set(files))
+
+
+def _list_supported_files(directory: Path) -> list[str]:
+    """Return all files under directory matching supported extensions."""
+    matched: list[str] = []
+    for file in directory.rglob("*"):
+        if file.is_file() and file.suffix.lower() in SUPPORTED_EXTENSIONS:
+            matched.append(str(file.resolve()))
+    return matched
 
 
 if __name__ == "__main__":

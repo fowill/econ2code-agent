@@ -5,7 +5,9 @@ This repo repurposes mini-SWE-agent into a ready-to-run agent for empirical econ
 ## Layout
 
 ```
-inputs/              # place paper.pdf + datasets (csv/xlsx/dta/sas7bdat/sav/mat…)
+inputs/
+  papers/            # store every paper PDF here
+  data/<project>/    # project-specific folders containing csv/xlsx/dta/...
 runs/                # per-task working dirs (paper_text.txt, scratch files, outputs)
 config/              # optional llm_config.yaml (see config/llm_config.example.yaml)
 src/minisweagent/    # agent, environment, tools, CLI entry points
@@ -24,14 +26,15 @@ pip install -e .
 copy config\llm_config.example.yaml config\llm_config.yaml   # edit keys, or…
 set OPENAI_API_KEY=sk-...    # same idea for ANTHROPIC_API_KEY / DEEPSEEK_API_KEY etc.
 
-# copy your assets into inputs/
-copy your-paper.pdf inputs\paper.pdf
-copy dataset.csv inputs\dataset.csv
+# stage your assets
+copy your-paper.pdf inputs\papers\project_a.pdf
+mkdir inputs\data\project_a
+copy dataset.csv inputs\data\project_a\
 
 # run
 econ-replication ^
-  --pdf inputs/paper.pdf ^
-  --data inputs/dataset.csv ^
+  --pdf inputs/papers/project_a.pdf ^
+  --data inputs/data/project_a ^
   --table "Table IV" ^
   --provider openai ^
   --model gpt-4o-mini ^
@@ -47,7 +50,8 @@ You can invoke the same entry point via `python -m minisweagent.run.replication 
 | Flag | Description |
 |------|-------------|
 | `--pdf` (required) | Path to the paper PDF. |
-| `--data` | Zero or more dataset paths (csv/xlsx/dta/sas7bdat/sav/mat). |
+| `--data` | File **or directory** paths. Directories are scanned recursively for supported data files. |
+| `--data-dir` | Additional directories containing datasets (same behavior as `--data` when pointed at folders). |
 | `--table` (required) | Target table identifier, e.g., `"Table 3 Panel A"`. |
 | `--workdir` | Working directory for scratch files (default `runs/latest`). |
 | `--result-path` | Optional explicit path for the standardized result file. |

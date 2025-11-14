@@ -1,8 +1,9 @@
 # Inputs directory
 
-Place your task-specific files here before running the replication agent.
+Organize replication inputs using the default subfolders:
 
-- `paper.pdf` – the PDF of the paper you want to replicate.
-- Additional datasets (`.csv`, `.xlsx`, `.dta`, `.sas7bdat`, `.sav`, `.mat`, …).
+- `inputs/papers/` – source PDFs (one per task, named however you like).
+- `inputs/data/<project>/` – datasets for each project. You can keep multiple files in each project folder.
 
-You may create subdirectories if needed. The CLI examples in the README assume paths inside `inputs/`.
+The CLI automatically expands directories passed via `--data` or `--data-dir`, so you can point to
+`inputs/data/project_001` and it will include every supported file inside (recursively).
