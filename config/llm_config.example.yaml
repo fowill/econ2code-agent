@@ -1,0 +1,17 @@
+openai:
+  api_key: "sk-your-openai-key"
+  parameters:
+    temperature: 0.1
+
+claude:
+  api_key: "sk-your-claude-key"
+  parameters:
+    temperature: 0.2
+
+deepseek:
+  api_key: "sk-your-deepseek-key"
+  base_url: "https://api.deepseek.com/v1"
+
+shubiaobiao:
+  api_key: "sk-your-shubiaobiao-key"
+  base_url: "https://api.shubiaobiao.cn/v1/"

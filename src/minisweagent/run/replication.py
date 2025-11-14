@@ -1,0 +1,92 @@
+"""Command-line entry point for the econ replication agent."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from minisweagent.mini_agent import EconReplicationAgent, LLMClient, ReplicationTaskConfig
+from minisweagent.mini_env import EconEnvConfig, EconReplicationEnv
+from minisweagent.utils.log import logger
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Replicate an empirical econ/finance table.")
+    parser.add_argument("--pdf", required=True, help="Path to the paper PDF.")
+    parser.add_argument(
+        "--data",
+        nargs="*",
+        default=[],
+        help="Paths to one or more dataset files (csv/xlsx/dta/sas7bdat/sav/mat).",
+    )
+    parser.add_argument("--table", required=True, help="Target table identifier, e.g. 'Table 4 Panel A'.")
+    parser.add_argument(
+        "--workdir",
+        default="runs/latest",
+        help="Working directory for intermediate files (default: runs/latest).",
+    )
+    parser.add_argument(
+        "--result-path",
+        default="",
+        help="Optional explicit path for the standardized result CSV/XLSX (default derives from workdir).",
+    )
+    parser.add_argument("--provider", default="openai", help="LLM provider name (openai/claude/deepseek/shubiaobiao).")
+    parser.add_argument("--model", default="gpt-4o-mini", help="Model name to request from the provider.")
+    parser.add_argument("--llm-config", default="", help="Path to llm_config.yaml if not using env vars.")
+    parser.add_argument("--task-name", default="", help="Optional human-readable task name.")
+    parser.add_argument("--max-steps", type=int, default=30, help="Maximum agent steps before aborting.")
+    parser.add_argument(
+        "--observation-limit",
+        type=int,
+        default=2000,
+        help="Maximum characters of each observation that get replayed to the model.",
+    )
+    return parser
+
+
+def main(cli_args: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(cli_args)
+
+    pdf_path = Path(args.pdf).expanduser().resolve()
+    if not pdf_path.exists():
+        parser.error(f"PDF not found: {pdf_path}")
+
+    data_files = [str(Path(path).expanduser().resolve()) for path in args.data]
+    for data_path in data_files:
+        if not Path(data_path).exists():
+            parser.error(f"Data file not found: {data_path}")
+
+    working_dir = Path(args.workdir).expanduser().resolve()
+    working_dir.mkdir(parents=True, exist_ok=True)
+
+    result_path = Path(args.result_path).expanduser().resolve() if args.result_path else working_dir / "replication_results.csv"
+
+    logger.info("Running replication task. Working dir: %s", working_dir)
+
+    llm_client = LLMClient(provider=args.provider, model=args.model, config_path=args.llm_config or None)
+    env = EconReplicationEnv(config=EconEnvConfig(working_dir=str(working_dir)))
+    agent = EconReplicationAgent(
+        llm_client,
+        env,
+        max_steps=args.max_steps,
+        observation_limit=args.observation_limit,
+    )
+
+    task = ReplicationTaskConfig(
+        pdf_path=str(pdf_path),
+        data_files=data_files,
+        target_table=args.table,
+        working_dir=str(working_dir),
+        result_path=str(result_path),
+        task_name=args.task_name or None,
+    )
+
+    result = agent.run(task)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
