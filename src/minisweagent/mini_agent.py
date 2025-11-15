@@ -186,6 +186,16 @@ class EconReplicationAgent:
         ActionSpec("write_to_excel", "Persist computed rows as Excel file.", {"file_path": "Destination .xlsx path.", "data": "List of rows."}),
         ActionSpec("read_file", "Read a text file to gather paper details or inspect generated scripts.", {"file_path": "Path to text file."}),
         ActionSpec(
+            "write_replication_script",
+            "Save the final cleaned replication script under the code/ directory (max two scripts total per task).",
+            {
+                "language": "Script language (python or stata).",
+                "table_id": "Identifier for the target table.",
+                "filename": "Optional filename override inside code/.",
+                "code": "The full source code for the replication script.",
+            },
+        ),
+        ActionSpec(
             "validate_result",
             "Run the schema checker on the final table; MUST pass before ending the task.",
             {"file_path": "Result CSV/XLSX path (defaults to task result path)."},
@@ -213,10 +223,12 @@ class EconReplicationAgent:
         self._result_valid = False
         self.completed = False
         self._aborted = False
+        self._replication_scripts: dict[str, dict[str, Any]] = {}
 
     # === public API ===
     def run(self, task_config: ReplicationTaskConfig) -> dict[str, Any]:
         task = self._materialize_task(task_config)
+        self._replication_scripts = {}
         self.env.start_task(task.task_name)
         self.messages = [
             {"role": "system", "content": self._build_system_prompt()},
@@ -268,6 +280,7 @@ class EconReplicationAgent:
             "write_to_csv": lambda: self._write_table(args, writer=self.env.write_to_csv, default_path=task.result_path),
             "write_to_excel": lambda: self._write_table(args, writer=self.env.write_to_excel, default_path=task.result_path.with_suffix(".xlsx")),
             "read_file": lambda: self._read_file(args),
+            "write_replication_script": lambda: self._write_replication_script(args, task),
             "validate_result": lambda: self._validate(args, task),
             "write_notes": lambda: self._write_notes(args, task),
             "end_task": lambda: self._end_task(args, task),
@@ -346,6 +359,51 @@ class EconReplicationAgent:
         written = writer(path, frame)
         return {"status": "ok", "path": str(written), "rows": int(frame.shape[0])}
 
+    def _write_replication_script(self, args: dict[str, Any], task: PreparedTask) -> dict[str, Any]:
+        if not self._result_valid:
+            return {
+                "status": "error",
+                "message": "Before saving the final replication script you must validate the current outputs. Run validate_result and ensure it returns success, then call write_replication_script.",
+            }
+        code = args.get("code", "")
+        if not code.strip():
+            raise ValueError("code is required for write_replication_script.")
+        language = (args.get("language") or "python").strip().lower()
+        table_id = args.get("table_id") or task.target_table
+        filename = args.get("filename")
+        relative_path = self._derive_script_path(language, table_id, filename)
+        absolute_path = (task.working_dir / relative_path).resolve()
+        path_key = str(absolute_path)
+        existing_entry = self._replication_scripts.get(path_key)
+        if not existing_entry and len(self._replication_scripts) >= 2:
+            return {
+                "status": "error",
+                "message": "At most two replication scripts are allowed per task. Reuse or overwrite an existing script.",
+                "scripts": list(self._replication_scripts.values()),
+            }
+        written_path = self.env.write_replication_script(relative_path, code)
+        script_info = {
+            "language": language,
+            "table_id": table_id,
+            "path": str(written_path),
+            "relative_path": str(relative_path),
+        }
+        self._replication_scripts[path_key] = script_info
+        self._result_valid = False
+        logger.info(
+            "write_replication_script recorded path=%s language=%s table_id=%s (total scripts=%s)",
+            written_path,
+            language,
+            table_id,
+            len(self._replication_scripts),
+        )
+        return {
+            "status": "ok",
+            "path": str(written_path),
+            "language": language,
+            "scripts_recorded": list(self._replication_scripts.values()),
+        }
+
     def _validate(self, args: dict[str, Any], task: PreparedTask) -> dict[str, Any]:
         path = args.get("file_path") or task.result_path
         outcome = self.env.validate_result(path)
@@ -370,9 +428,32 @@ class EconReplicationAgent:
             raise ValueError("file_path is required for read_file.")
         return {"status": "ok", "content": self.env.read_file(path)}
 
+    def _derive_script_path(self, language: str, table_id: str | None, filename: str | None) -> Path:
+        lang = (language or "python").strip().lower()
+        subdir_map = {"python": "python", "stata": "stata"}
+        ext_map = {"python": ".py", "stata": ".do"}
+        subdir = subdir_map.get(lang, "other")
+        default_ext = ext_map.get(lang, ".txt")
+        if filename:
+            resolved_filename = filename
+        else:
+            base = self._slugify(table_id or "table_script")
+            resolved_filename = f"{base}{default_ext}"
+        return Path("code") / subdir / resolved_filename
+
+    def _slugify(self, value: str) -> str:
+        text = value.strip() if value else ""
+        text = re.sub(r"[^A-Za-z0-9._-]+", "_", text)
+        return text or "table_script"
+
     def _end_task(self, args: dict[str, Any], task: PreparedTask) -> dict[str, Any]:
         if not self._result_valid:
             return {"status": "error", "message": "Cannot end task: result has not passed validation."}
+        if len(self._replication_scripts) == 0:
+            return {
+                "status": "error",
+                "message": "Cannot end task: no replication script found. Call write_replication_script to store a clean script under code/ (maximum two files).",
+            }
         task_name = args.get("task_name") or task.task_name
         report = self.env.end_task(task_name, result_path=task.result_path)
         self.completed = True
@@ -399,6 +480,11 @@ class EconReplicationAgent:
             f"{schema}\n"
             "Action list:\n"
             f"{formatted_actions}\n"
+            "Rules:\n"
+            "- Each task replicates a single table. Consolidate your final logic into a clean script inside code/ via write_replication_script.\n"
+            "- Normally emit exactly one script; in rare cases you may keep two scripts total (e.g., Python + Stata). Never exceed two.\n"
+            "- After saving the script, execute it (e.g., run_shell_command 'python code/<file>.py') to regenerate the outputs, then run validate_result.\n"
+            "- You may only call end_task after a replication script exists and validate_result reports success.\n"
             "Always run validate_result before calling end_task. "
             "If validation fails you must fix issues and rerun."
         )

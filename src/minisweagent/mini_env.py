@@ -135,6 +135,13 @@ class EconReplicationEnv:
         logger.info("Wrote Excel result to %s", path)
         return path
 
+    def write_replication_script(self, file_path: str | Path, code: str) -> Path:
+        path = self._resolve_path(file_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(code, encoding="utf-8")
+        logger.info("Saved replication script to %s", path)
+        return path
+
     def read_file(self, file_path: str | Path, *, limit: int = 4000) -> str:
         path = self._resolve_path(file_path)
         text = path.read_text(encoding="utf-8", errors="replace")
