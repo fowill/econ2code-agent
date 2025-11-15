@@ -204,6 +204,9 @@ class EconReplicationEnv:
         return {"returncode": process.returncode, "stdout": process.stdout, "stderr": process.stderr}
 
     # === helper utilities ===
+    def has_stata(self) -> bool:
+        return bool(self.config.stata_binary or os.getenv("STATA_BINARY", ""))
+
     def _resolve_path(self, path_like: str | Path) -> Path:
         path = Path(path_like)
         if not path.is_absolute():

@@ -18,6 +18,7 @@ src/minisweagent/    # agent, environment, tools, CLI entry points
 ## Quick start
 
 ```bash
+micromamba activate Econ2Code    # all benchmarks/tests are run inside this env
 python -m venv .venv
 .venv\Scripts\activate      # Windows
 pip install -e .
@@ -95,6 +96,7 @@ The agent keeps running until `validate_result` succeeds, so downstream evaluati
 Run the smoke tests before submitting a PR:
 
 ```bash
+micromamba activate Econ2Code
 pytest tests/test_replication_cli.py
 ```
 

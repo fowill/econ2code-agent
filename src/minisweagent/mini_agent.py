@@ -371,6 +371,11 @@ class EconReplicationAgent:
         language = (args.get("language") or "python").strip().lower()
         table_id = args.get("table_id") or task.target_table
         filename = args.get("filename")
+        if not self._replication_scripts and self.env.has_stata() and language != "stata":
+            return {
+                "status": "error",
+                "message": "Stata is available; generate the primary regression script in Stata before producing other languages.",
+            }
         relative_path = self._derive_script_path(language, table_id, filename)
         absolute_path = (task.working_dir / relative_path).resolve()
         path_key = str(absolute_path)
@@ -454,6 +459,11 @@ class EconReplicationAgent:
                 "status": "error",
                 "message": "Cannot end task: no replication script found. Call write_replication_script to store a clean script under code/ (maximum two files).",
             }
+        if self.env.has_stata() and not any(script["language"] == "stata" for script in self._replication_scripts.values()):
+            return {
+                "status": "error",
+                "message": "Stata is available; you must save a Stata replication script via write_replication_script before ending the task.",
+            }
         task_name = args.get("task_name") or task.task_name
         report = self.env.end_task(task_name, result_path=task.result_path)
         self.completed = True
@@ -484,6 +494,7 @@ class EconReplicationAgent:
             "- Each task replicates a single table. Consolidate your final logic into a clean script inside code/ via write_replication_script.\n"
             "- Normally emit exactly one script; in rare cases you may keep two scripts total (e.g., Python + Stata). Never exceed two.\n"
             "- Regression tables should be produced with Stata when feasible; only use Python for post-processing/formatting if needed.\n"
+            "- If Stata is available, your first replication script must be a Stata .do file saved via write_replication_script before any other language.\n"
             "- After saving the script, execute it (e.g., run_shell_command 'stata -b do code/<file>.do' or 'python code/<file>.py') to regenerate the outputs, then run validate_result.\n"
             "- You may only call end_task after a replication script exists and validate_result reports success.\n"
             "Always run validate_result before calling end_task. "
